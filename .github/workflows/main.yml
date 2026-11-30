@@ -60,7 +60,7 @@ jobs:
       - name: Build Kernel via Bazel (Kleaf)
         run: |
           cd kernel
-          tools/bazel run --config=fast --notrim --nokmi_symbol_list_violations_check --defconfig_fragment=//common:custom_fbcon //common:kernel_aarch64_dist -- --dist_dir=../out
+          tools/bazel run --config=fast --notrim --nokmi_symbol_list_violations_check --defconfig_fragment=//common:custom_fbcon //common:kernel_aarch64_dist -- --destdir=../out
 
       - name: Upload Kernel Image
         uses: actions/upload-artifact@v4
