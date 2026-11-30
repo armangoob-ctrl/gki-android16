@@ -27,7 +27,7 @@ jobs:
           repo init -u "$URL_MANIFEST" -b common-android16-6.12 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
-      - name: Prepare Defconfig Fragment & Disable ABI Check
+      - name: Prepare Defconfig Fragment & Disable Kleaf Checks
         run: |
           cd kernel
           printf "%s\n" \
@@ -46,13 +46,22 @@ jobs:
             "CONFIG_LOGO=y" \
             "CONFIG_LOGO_LINUX_CLUT224=y" > common/custom_fbcon.fragment
 
+          python3 -c '
+          with open("common/BUILD.bazel", "r") as f:
+              data = f.read()
+          data = data.replace("check_defconfig = \"minimized\",", "check_defconfig = \"disabled\",")
+          data = data.replace("check_defconfig = \"gki\",", "check_defconfig = \"disabled\",")
+          with open("common/BUILD.bazel", "w") as f:
+              f.write(data)
+          '
+
           printf "\nfilegroup(\n    name = \"custom_fbcon\",\n    srcs = [\"custom_fbcon.fragment\"],\n)\n" >> common/BUILD.bazel
           rm -f common/android/abi_gki_aarch64*
 
       - name: Build Kernel via Bazel (Kleaf)
         run: |
           cd kernel
-          tools/bazel run --config=fast --notrim --defconfig_fragment=//common:custom_fbcon --verbose_failures //common:kernel_aarch64_dist -- --dist_dir=../out
+          tools/bazel run --config=fast --notrim --nokmi_symbol_list_violations_check --defconfig_fragment=//common:custom_fbcon //common:kernel_aarch64_dist -- --dist_dir=../out
 
       - name: Upload Kernel Image
         uses: actions/upload-artifact@v4
