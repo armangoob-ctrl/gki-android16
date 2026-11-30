@@ -27,12 +27,11 @@ jobs:
           repo init -u "$URL_MANIFEST" -b common-android16-6.12 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
-      - name: Apply Custom Configs & Disable ABI Check
+      - name: Prepare Defconfig Fragment & Disable ABI Check
         run: |
           cd kernel
-          DEFCONFIG="common/arch/arm64/configs/gki_defconfig"
-          
-          cat << 'EOF' >> $DEFCONFIG
+          # Создаем фрагмент прямо внутри директории common/
+          cat << 'EOF' > common/custom_fbcon.fragment
           CONFIG_TTY=y
           CONFIG_VT=y
           CONFIG_VT_CONSOLE=y
@@ -49,13 +48,22 @@ jobs:
           CONFIG_LOGO_LINUX_CLUT224=y
           EOF
 
-          sed -i 's/CONFIG_TRIM_UNUSED_KSYMS=y/# CONFIG_TRIM_UNUSED_KSYMS is not set/g' $DEFCONFIG
+          # Регистрируем фрагмент как цель Bazel в конце common/BUILD.bazel
+          cat << 'EOF' >> common/BUILD.bazel
+
+          filegroup(
+              name = "custom_fbcon",
+              srcs = ["custom_fbcon.fragment"],
+          )
+          EOF
+
+          # Отключаем строгую проверку ABI/KMI, чтобы сборка не упала из-за новых символов
           rm -f common/android/abi_gki_aarch64*
 
       - name: Build Kernel via Bazel (Kleaf)
         run: |
           cd kernel
-          tools/bazel run --config=fast //common:kernel_aarch64_dist -- --dist_dir=../out
+          tools/bazel run --config=fast --defconfig_fragment=//common:custom_fbcon //common:kernel_aarch64_dist -- --dist_dir=../out
 
       - name: Upload Kernel Image
         uses: actions/upload-artifact@v4
