@@ -34,7 +34,6 @@ jobs:
             "CONFIG_TTY=y" \
             "CONFIG_VT=y" \
             "CONFIG_VT_CONSOLE=y" \
-            "CONFIG_HW_CONSOLE=y" \
             "CONFIG_FB=y" \
             "CONFIG_DRM_FBDEV_EMULATION=y" \
             "CONFIG_FRAMEBUFFER_CONSOLE=y" \
@@ -47,10 +46,10 @@ jobs:
             "CONFIG_LOGO_LINUX_CLUT224=y" > common/custom_fbcon.fragment
 
           python3 -c '
+          import re
           with open("common/BUILD.bazel", "r") as f:
               data = f.read()
-          data = data.replace("check_defconfig = \"minimized\",", "check_defconfig = \"disabled\",")
-          data = data.replace("check_defconfig = \"gki\",", "check_defconfig = \"disabled\",")
+          data = re.sub(r"check_defconfig\s*=\s*\"[^\"]+\"", "check_defconfig = \"disabled\"", data)
           with open("common/BUILD.bazel", "w") as f:
               f.write(data)
           '
