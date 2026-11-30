@@ -30,40 +30,29 @@ jobs:
       - name: Prepare Defconfig Fragment & Disable ABI Check
         run: |
           cd kernel
-          # Создаем фрагмент прямо внутри директории common/
-          cat << 'EOF' > common/custom_fbcon.fragment
-          CONFIG_TTY=y
-          CONFIG_VT=y
-          CONFIG_VT_CONSOLE=y
-          CONFIG_HW_CONSOLE=y
-          CONFIG_FB=y
-          CONFIG_DRM_FBDEV_EMULATION=y
-          CONFIG_FRAMEBUFFER_CONSOLE=y
-          CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY=y
-          CONFIG_FONT_SUPPORT=y
-          CONFIG_FONTS=y
-          CONFIG_FONT_8x16=y
-          CONFIG_FONT_TER16x32=y
-          CONFIG_LOGO=y
-          CONFIG_LOGO_LINUX_CLUT224=y
-          EOF
+          printf "%s\n" \
+            "CONFIG_TTY=y" \
+            "CONFIG_VT=y" \
+            "CONFIG_VT_CONSOLE=y" \
+            "CONFIG_HW_CONSOLE=y" \
+            "CONFIG_FB=y" \
+            "CONFIG_DRM_FBDEV_EMULATION=y" \
+            "CONFIG_FRAMEBUFFER_CONSOLE=y" \
+            "CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY=y" \
+            "CONFIG_FONT_SUPPORT=y" \
+            "CONFIG_FONTS=y" \
+            "CONFIG_FONT_8x16=y" \
+            "CONFIG_FONT_TER16x32=y" \
+            "CONFIG_LOGO=y" \
+            "CONFIG_LOGO_LINUX_CLUT224=y" > common/custom_fbcon.fragment
 
-          # Регистрируем фрагмент как цель Bazel в конце common/BUILD.bazel
-          cat << 'EOF' >> common/BUILD.bazel
-
-          filegroup(
-              name = "custom_fbcon",
-              srcs = ["custom_fbcon.fragment"],
-          )
-          EOF
-
-          # Отключаем строгую проверку ABI/KMI, чтобы сборка не упала из-за новых символов
+          printf "\nfilegroup(\n    name = \"custom_fbcon\",\n    srcs = [\"custom_fbcon.fragment\"],\n)\n" >> common/BUILD.bazel
           rm -f common/android/abi_gki_aarch64*
 
       - name: Build Kernel via Bazel (Kleaf)
         run: |
           cd kernel
-          tools/bazel run --config=fast --defconfig_fragment=//common:custom_fbcon //common:kernel_aarch64_dist -- --dist_dir=../out
+          tools/bazel run --config=fast --notrim --defconfig_fragment=//common:custom_fbcon --verbose_failures //common:kernel_aarch64_dist -- --dist_dir=../out
 
       - name: Upload Kernel Image
         uses: actions/upload-artifact@v4
