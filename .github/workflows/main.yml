@@ -1,69 +1,67 @@
-name: Build GKI Kernel android16-6.12
+name: Build GKI 6.12.38 with fbcon (Infinix GT 20 Pro)
 
 on:
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
-      - name: Maximize build space
+      - name: Free up disk space
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
-          sudo apt-get update
-          sudo apt-get install -y git curl build-essential libssl-dev bc bison flex python3
-          mkdir -p ~/.bin
-          URL_REPO=$(echo "aHR0cHM6Ly9zdG9yYWdlLmdvb2dsZWFwaXMuY29tL2dpdC1yZXBvLWRvd25sb2Fkcy9yZXBv" | base64 -d)
-          curl -sL "$URL_REPO" > ~/.bin/repo
-          chmod a+x ~/.bin/repo
+          docker system prune -af
+          df -h
 
-      - name: Initialize and Sync Kernel Source
+      - name: Install dependencies
         run: |
-          export PATH="${HOME}/.bin:${PATH}"
-          mkdir -p kernel && cd kernel
+          sudo apt-get update
+          sudo apt-get install -y git curl python3 zip unzip bc bison build-essential flex libssl-dev libelf-dev
+
+      - name: Setup repo tool
+        run: |
+          mkdir -p ~/bin
+          curl https://googleapis.com > ~/bin/repo
+          chmod a+x ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Sync GKI 6.12 sources & checkout exact commit
+        run: |
+          mkdir gki && cd gki
           git config --global user.name "Builder"
           git config --global user.email "builder@example.com"
-          URL_MANIFEST=$(echo "aHR0cHM6Ly9hbmRyb2lkLmdvb2dsZXNvdXJjZS5jb20va2VybmVsL21hbmlmZXN0" | base64 -d)
-          repo init -u "$URL_MANIFEST" -b common-android16-6.12 --depth=1
+          repo init -u https://googlesource.com -b common-android16-6.12 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
+          cd common
+          git fetch --depth=1 https://googlesource.com b575a0b6e647
+          git checkout b575a0b6e647
 
-      - name: Prepare Defconfig Fragment & Disable Kleaf Checks
+      - name: Enable fbcon in gki_defconfig
         run: |
-          cd kernel
-          printf "%s\n" \
-            "CONFIG_TTY=y" \
-            "CONFIG_VT=y" \
-            "CONFIG_VT_CONSOLE=y" \
-            "CONFIG_FB=y" \
-            "CONFIG_DRM_FBDEV_EMULATION=y" \
-            "CONFIG_FRAMEBUFFER_CONSOLE=y" \
-            "CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY=y" \
-            "CONFIG_FONT_SUPPORT=y" \
-            "CONFIG_FONTS=y" \
-            "CONFIG_FONT_8x16=y" \
-            "CONFIG_FONT_TER16x32=y" \
-            "CONFIG_LOGO=y" \
-            "CONFIG_LOGO_LINUX_CLUT224=y" > common/custom_fbcon.fragment
+          cat << 'EOF' >> gki/common/arch/arm64/configs/gki_defconfig
+          CONFIG_VT=y
+          CONFIG_VT_CONSOLE=y
+          CONFIG_HW_CONSOLE=y
+          CONFIG_FRAMEBUFFER_CONSOLE=y
+          CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY=y
+          CONFIG_DRM_FBDEV_EMULATION=y
+          CONFIG_DRM_FBDEV_OVERALLOC=100
+          CONFIG_FB_SIMPLE=y
+          CONFIG_FONT_SUPPORT=y
+          CONFIG_FONTS=y
+          CONFIG_FONT_8x16=y
+          CONFIG_FONT_TER16x32=y
+          CONFIG_TRIM_UNUSED_KSYMS=n
+          EOF
 
-          python3 -c '
-          import re
-          with open("common/BUILD.bazel", "r") as f:
-              data = f.read()
-          data = re.sub(r"check_defconfig\s*=\s*\"[^\"]+\"", "check_defconfig = \"disabled\"", data)
-          with open("common/BUILD.bazel", "w") as f:
-              f.write(data)
-          '
-
-          printf "\nfilegroup(\n    name = \"custom_fbcon\",\n    srcs = [\"custom_fbcon.fragment\"],\n)\n" >> common/BUILD.bazel
-          rm -f common/android/abi_gki_aarch64*
-
-      - name: Build Kernel via Bazel (Kleaf)
+      - name: Build GKI Kernel
         run: |
-          cd kernel
-          tools/bazel run --config=fast --notrim --nokmi_symbol_list_violations_check --defconfig_fragment=//common:custom_fbcon //common:kernel_aarch64_dist -- --destdir=../out
+          cd gki
+          tools/bazel run --config=fast --notrim //common:kernel_aarch64_dist
 
-      - name: Upload Kernel Image
+      - name: Upload Image artifact
         uses: actions/upload-artifact@v4
         with:
-          name: gki-android16-6.12-fbcon
-          path: out/Image*
+          name: gki-6.12.38-fbcon-X6871
+          path: gki/out/kernel_aarch64/dist/Image*
+
